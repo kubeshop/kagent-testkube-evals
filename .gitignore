@@ -1,0 +1,15 @@
+# promptfoo / node
+node_modules/
+.promptfoo/
+results.json
+results.html
+results.lp
+
+# deepeval / python
+__pycache__/
+*.pyc
+.deepeval/
+.deepeval-cache.json
+results/
+test_run_*.json
+.venv/

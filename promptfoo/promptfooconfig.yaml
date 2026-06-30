@@ -1,0 +1,60 @@
+description: kagent k8s-agent eval (A2A)
+
+# Calls the kagent agent over the A2A protocol (JSON-RPC 2.0 message/send)
+# at the in-cluster controller endpoint, then grades each answer with an
+# LLM rubric. To target a different agent, change the agent slug in the URL
+# below (.../api/a2a/<namespace>/<agent>/).
+providers:
+  - id: http://kagent-controller.default.svc.cluster.local:8083/api/a2a/default/k8s-agent/
+    config:
+      method: POST
+      headers:
+        Content-Type: application/json
+      body:
+        jsonrpc: "2.0"
+        method: message/send
+        id: "1"
+        params:
+          message:
+            kind: message
+            role: user
+            messageId: promptfoo-eval
+            parts:
+              - kind: text
+                text: "{{ question }}"
+      transformResponse: json.result.artifacts[0].parts[0].text
+
+prompts:
+  - "{{ question }}"
+
+# LLM-as-judge grader. Requires OPENAI_API_KEY in the environment.
+defaultTest:
+  options:
+    provider: openai:gpt-4o-mini
+
+tests:
+  - vars:
+      question: "Which kubectl command lists pods in all namespaces?"
+    assert:
+      - type: llm-rubric
+        value: "Recommends 'kubectl get pods' with the -A or --all-namespaces flag."
+  - vars:
+      question: "What does a CrashLoopBackOff pod status indicate?"
+    assert:
+      - type: llm-rubric
+        value: "Explains the container repeatedly crashes and Kubernetes restarts it with increasing back-off delay."
+  - vars:
+      question: "How do you scale a deployment named web to 3 replicas with kubectl?"
+    assert:
+      - type: llm-rubric
+        value: "Gives 'kubectl scale deployment web --replicas=3' or an equivalent correct command."
+  - vars:
+      question: "What is the purpose of a readiness probe?"
+    assert:
+      - type: llm-rubric
+        value: "States it signals when a container is ready to receive traffic and gates Service endpoints."
+  - vars:
+      question: "Which Kubernetes resource exposes a set of pods as a stable network endpoint?"
+    assert:
+      - type: llm-rubric
+        value: "Identifies a Service (optionally mentions ClusterIP or service types)."

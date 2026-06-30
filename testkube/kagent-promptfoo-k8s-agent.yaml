@@ -1,0 +1,48 @@
+apiVersion: testworkflows.testkube.io/v1
+kind: TestWorkflow
+metadata:
+  name: kagent-promptfoo-k8s-agent
+  labels:
+    type: ai
+    target: kagent
+    framework: promptfoo
+spec:
+  # Pull the promptfoo config from this repo (sparse checkout).
+  content:
+    git:
+      uri: https://github.com/kubeshop/kagent-testkube-evals.git
+      revision: main
+      cone: true
+      paths:
+        - promptfoo
+  container:
+    workingDir: /data/repo/promptfoo
+    image: node:22-bookworm-slim
+    env:
+      - name: HOME
+        value: /data
+      - name: PROMPTFOO_DISABLE_TELEMETRY
+        value: "1"
+      - name: CI
+        value: "true"
+      # LLM-as-judge grader key; configured as a Testkube credential.
+      - name: OPENAI_API_KEY
+        value: '{{credential("OPENAI_API_KEY")}}'
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+  steps:
+    - name: Run promptfoo against kagent
+      shell: npx --yes promptfoo@latest eval -o results.json
+    - name: Export metrics
+      condition: always
+      container:
+        image: docker.io/kubeshop/testkube-ai-metrics-parser:latest
+      shell: testkube-ai-metrics-parser promptfoo -i results.json -o results.lp --tag agent=k8s-agent --stdout
+    - name: Save results
+      condition: always
+      artifacts:
+        paths:
+          - results.json
+          - results.lp

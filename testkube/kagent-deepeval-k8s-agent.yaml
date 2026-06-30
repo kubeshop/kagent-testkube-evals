@@ -1,0 +1,63 @@
+apiVersion: testworkflows.testkube.io/v1
+kind: TestWorkflow
+metadata:
+  name: kagent-deepeval-k8s-agent
+  labels:
+    type: ai
+    target: kagent
+    framework: deepeval
+spec:
+  config:
+    agent:
+      type: string
+      default: k8s-agent
+  # Pull the deepeval suite from this repo (sparse checkout).
+  content:
+    git:
+      uri: https://github.com/kubeshop/kagent-testkube-evals.git
+      revision: main
+      cone: true
+      paths:
+        - deepeval
+  container:
+    workingDir: /data
+    image: python:3.12-slim
+    env:
+      - name: HOME
+        value: /data
+      - name: KAGENT_URL
+        value: http://kagent-controller.default.svc.cluster.local:8083
+      - name: AGENT
+        value: '{{ config.agent }}'
+      - name: AGENT_NAMESPACE
+        value: default
+      - name: JUDGE_MODEL
+        value: gpt-4o-mini
+      - name: DEEPEVAL_RESULTS_FOLDER
+        value: /data/results
+      - name: DEEPEVAL_TELEMETRY_OPT_OUT
+        value: "YES"
+      # LLM-as-judge grader key; configured as a Testkube credential.
+      - name: OPENAI_API_KEY
+        value: '{{credential("OPENAI_API_KEY")}}'
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+  steps:
+    - name: Run deepeval against kagent
+      shell: |
+        set -e
+        pip install --no-cache-dir -U deepeval
+        deepeval test run repo/deepeval/test_kagent.py
+    - name: Export metrics
+      condition: always
+      container:
+        image: docker.io/kubeshop/testkube-ai-metrics-parser:latest
+      shell: testkube-ai-metrics-parser deepeval -i 'results/test_run_*.json' -o results/metrics.lp --tag agent={{ config.agent }} --stdout
+    - name: Save results
+      condition: always
+      artifacts:
+        paths:
+          - results/**/*.json
+          - results/*.lp
