@@ -17,11 +17,18 @@ spec:
         - promptfoo
   container:
     workingDir: /data/repo/promptfoo
-    image: node:22-bookworm-slim
+    # Official prebuilt image (promptfoo CLI preinstalled) — avoids a slow,
+    # flaky `npx promptfoo@latest` install at runtime. Run as root so the
+    # CLI can write results into the git-checked-out working dir.
+    image: ghcr.io/promptfoo/promptfoo:latest
+    securityContext:
+      runAsUser: 0
     env:
       - name: HOME
         value: /data
       - name: PROMPTFOO_DISABLE_TELEMETRY
+        value: "1"
+      - name: PROMPTFOO_DISABLE_UPDATE
         value: "1"
       - name: CI
         value: "true"
@@ -34,7 +41,7 @@ spec:
         memory: 1Gi
   steps:
     - name: Run promptfoo against kagent
-      shell: npx --yes promptfoo@latest eval -o results.json
+      shell: promptfoo eval -o results.json
     - name: Export metrics
       condition: always
       container:
